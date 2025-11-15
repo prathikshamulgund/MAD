@@ -5,14 +5,13 @@ class AuthService {
   final SupabaseClient _supabase = Supabase.instance.client;
 
   User? get currentUser => _supabase.auth.currentUser;
-  
+
   Stream<AuthState> get authStateChanges => _supabase.auth.onAuthStateChange;
 
   Future<AuthResponse> signUp({
     required String email,
     required String password,
     required String username,
-    
     String? fullName,
   }) async {
     final response = await _supabase.auth.signUp(
@@ -36,6 +35,7 @@ class AuthService {
     );
   }
 
+  /// CORRECT logout (works on all platforms)
   Future<void> signOut() async {
     await _supabase.auth.signOut();
   }
@@ -46,7 +46,7 @@ class AuthService {
         .select()
         .eq('id', userId)
         .single();
-    
+
     return UserProfile.fromJson(response);
   }
 

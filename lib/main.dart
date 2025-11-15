@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'config/supabase_config.dart';
 import 'providers/auth_provider.dart';
 import 'screens/auth/login_screen.dart';
@@ -9,14 +10,19 @@ import 'screens/books/reading_tracker_screen.dart';
 import 'screens/club/club_screen.dart';
 import 'screens/profile/profile_screen.dart';
 import 'utils/constants.dart';
+import 'services/notification_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // 🚀 Initialize Supabase
   await Supabase.initialize(
     url: SupabaseConfig.supabaseUrl,
     anonKey: SupabaseConfig.supabaseAnonKey,
   );
+
+  // 🔔 Initialize local notifications
+  await NotificationService.initialize();
 
   runApp(const ProviderScope(child: MyApp()));
 }
@@ -47,36 +53,43 @@ class MyApp extends StatelessWidget {
   }
 }
 
-/// Handles authentication state and shows login/dashboard accordingly
+/// ---------------------------------------------------------------------------
+/// AUTH WRAPPER
+/// ---------------------------------------------------------------------------
 class AuthWrapper extends ConsumerWidget {
   const AuthWrapper({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final authAsync = ref.watch(authStateProvider);
+    final authState = ref.watch(authStateProvider);
 
-    return authAsync.when(
-      data: (authState) {
-        final session = authState.session;
-        if (session != null ) {
-          // ✅ Logged in
-          return const MainNavigator();
-        } else {
-          // 🚪 Not logged in
+    return authState.when(
+      data: (state) {
+        final session = state.session;
+
+        // User not logged in → show login
+        if (session == null) {
           return const LoginScreen();
         }
+
+        // User logged in → show quick progress notification
+        NotificationService.showProgressOnAppOpen();
+
+        return const MainNavigator();
       },
       loading: () => const Scaffold(
         body: Center(child: CircularProgressIndicator()),
       ),
       error: (error, _) => Scaffold(
-        body: Center(child: Text('Error: $error')),
+        body: Center(child: Text("Error: $error")),
       ),
     );
   }
 }
 
-/// Main app with bottom navigation
+/// ---------------------------------------------------------------------------
+/// MAIN NAVIGATION (BOTTOM NAV BAR)
+/// ---------------------------------------------------------------------------
 class MainNavigator extends StatefulWidget {
   const MainNavigator({super.key});
 
@@ -101,6 +114,7 @@ class _MainNavigatorState extends State<MainNavigator> {
         index: _currentIndex,
         children: _screens,
       ),
+
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
         onTap: (index) => setState(() => _currentIndex = index),

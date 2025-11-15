@@ -27,19 +27,20 @@ class _ClubScreenState extends ConsumerState<ClubScreen> {
     final content = _postController.text.trim();
     if (content.isEmpty) return;
 
-    final user = ref.read(currentUserProvider);
+    // FIX: get user properly
+    final userAsync = ref.read(currentUserProvider);
+    final user = userAsync.value;
+
     if (user == null) return;
 
     setState(() => _isPosting = true);
 
     try {
-      await ref.read(postsNotifierProvider.notifier).createPost(
-            userId: user.id,
-            content: content,
-          );
+      // FIX: use createPostProvider
+      await ref.read(createPostProvider(content).future);
 
       _postController.clear();
-      
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -71,7 +72,7 @@ class _ClubScreenState extends ConsumerState<ClubScreen> {
           controller: _postController,
           maxLines: 5,
           decoration: const InputDecoration(
-            hintText: 'Share your thoughts about a book...',
+            hintText: 'Share something...',
             border: OutlineInputBorder(),
           ),
         ),
@@ -88,14 +89,11 @@ class _ClubScreenState extends ConsumerState<ClubScreen> {
               Navigator.pop(context);
               await _createPost();
             },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-            ),
             child: _isPosting
                 ? const SizedBox(
                     width: 16,
                     height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Text('Post'),
           ),
@@ -106,20 +104,24 @@ class _ClubScreenState extends ConsumerState<ClubScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = ref.watch(currentUserProvider);
-    final postsAsync = ref.watch(postsNotifierProvider);
+    // FIX: extract user properly
+    final userAsync = ref.watch(currentUserProvider);
+    final user = userAsync.value;
+
+    final postsAsync = ref.watch(postsProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Book Club'),
+        title: const Text("Book Club"),
         backgroundColor: Colors.white,
         elevation: 0,
         foregroundColor: AppColors.textPrimary,
       ),
+
       body: RefreshIndicator(
         onRefresh: () async {
-          ref.invalidate(postsNotifierProvider);
+          ref.invalidate(postsProvider);
         },
         child: postsAsync.when(
           data: (posts) {
@@ -128,53 +130,34 @@ class _ClubScreenState extends ConsumerState<ClubScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(
-                      Icons.forum_outlined,
-                      size: 80,
-                      color: AppColors.textSecondary.withValues(alpha: 0.1),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'No posts yet',
-                      style: TextStyle(
-                        fontSize: 18,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Be the first to share!',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
+                    Icon(Icons.forum_outlined,
+                        size: 80, color: AppColors.textSecondary.withValues(alpha: .3)),
+                    const SizedBox(height: 10),
+                    const Text("No posts yet",
+                        style: TextStyle(color: AppColors.textSecondary)),
                   ],
                 ),
               );
             }
 
             return ListView.builder(
-              padding: const EdgeInsets.all(AppSizes.paddingMedium),
+              padding: const EdgeInsets.all(16),
               itemCount: posts.length,
               itemBuilder: (context, index) {
                 final post = posts[index];
                 return PostCard(
                   post: post,
                   onLike: () async {
-                    if (user != null) {
-                      await ref.read(postsNotifierProvider.notifier).toggleLike(
-                            post.id,
-                            user.id,
-                            post.isLiked ?? false,
-                          );
-                    }
+                    if (user == null) return;
+
+                    await ref.read(deletePostProvider(post.id).future);
+                    ref.invalidate(postsProvider);
                   },
                   onComment: () {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => PostDetailScreen(post: post),
+                        builder: (_) => PostDetailScreen(post: post),
                       ),
                     );
                   },
@@ -182,7 +165,7 @@ class _ClubScreenState extends ConsumerState<ClubScreen> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => PostDetailScreen(post: post),
+                        builder: (_) => PostDetailScreen(post: post),
                       ),
                     );
                   },
@@ -190,25 +173,15 @@ class _ClubScreenState extends ConsumerState<ClubScreen> {
               },
             );
           },
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, stack) => Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.error_outline, size: 60, color: AppColors.error),
-                const SizedBox(height: 16),
-                Text('Error: $error'),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: () => ref.invalidate(postsNotifierProvider),
-                  child: const Text('Retry'),
-                ),
-              ],
-            ),
-          ),
+          loading: () =>
+              const Center(child: CircularProgressIndicator()),
+          error: (err, _) =>
+              Center(child: Text("Error: $err")),
         ),
       ),
+
       floatingActionButton: FloatingActionButton(
+        heroTag: "createPostFAB",
         onPressed: _showCreatePostDialog,
         backgroundColor: AppColors.primary,
         child: const Icon(Icons.add),

@@ -1,22 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'package:book_club_app/providers/auth_provider.dart';
-import 'package:book_club_app/providers/books_provider.dart';
+import 'package:book_club_app/providers/books_provider.dart' hide readingStatsProvider;
+import 'package:book_club_app/providers/reading_stats_provider.dart';
+import 'package:book_club_app/providers/recommendation_provider.dart';
+
 import 'package:book_club_app/utils/constants.dart';
 import 'package:book_club_app/widgets/book_card.dart';
 import 'package:book_club_app/widgets/progress_chart.dart';
+
 import 'package:book_club_app/screens/books/add_book_screen.dart';
 import 'package:book_club_app/screens/books/reading_tracker_screen.dart';
+import 'package:book_club_app/screens/books/book_preview_screen.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(currentUserProvider);
-    final userProfileAsync = ref.watch(userProfileProvider(user?.id ?? ''));
+    final userAsync = ref.watch(currentUserProvider);
+    final user = userAsync.value;
+
+    final profileAsync = ref.watch(userProfileProvider(user?.id ?? ''));
     final readingBooksAsync = ref.watch(readingBooksProvider);
     final statsAsync = ref.watch(readingStatsProvider);
+    final recoAsync = ref.watch(recommendationProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -25,58 +34,64 @@ class DashboardScreen extends ConsumerWidget {
           onRefresh: () async {
             ref.invalidate(readingBooksProvider);
             ref.invalidate(readingStatsProvider);
+            ref.invalidate(recommendationProvider);
           },
           child: CustomScrollView(
             slivers: [
-              // App Bar
+              // ================= APP BAR =================
               SliverAppBar(
                 floating: true,
                 backgroundColor: Colors.transparent,
                 elevation: 0,
-                title: userProfileAsync.when(
+                title: profileAsync.when(
                   data: (profile) => Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Welcome back,',
+                        "Welcome back,",
                         style: TextStyle(
                           fontSize: 14,
                           color: AppColors.textSecondary,
-                          fontWeight: FontWeight.normal,
                         ),
                       ),
                       Text(
-                        profile?.username ?? 'Reader',
+                        profile?.username ?? "Reader",
                         style: const TextStyle(
                           fontSize: 20,
-                          color: AppColors.textPrimary,
                           fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
                         ),
-                      ),
+                      )
                     ],
                   ),
-                  loading: () => const Text('Loading...'),
-                  error: (_, __) => const Text('Dashboard'),
+                  loading: () => const Text("Loading..."),
+                  error: (_, __) => const Text("Dashboard"),
                 ),
                 actions: [
                   IconButton(
                     icon: const Icon(Icons.add_circle_outline, color: AppColors.primary),
                     onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (context) => const AddBookScreen(),
-                        ),
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const AddBookScreen()),
                       );
+                    },
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.logout, color: Colors.red),
+                    onPressed: () {
+                      ref.read(authNotifierProvider.notifier).signOut();
                     },
                   ),
                 ],
               ),
-              // Content
+
+              // ================= BODY =================
               SliverPadding(
                 padding: const EdgeInsets.all(AppSizes.paddingMedium),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
-                    // Stats Card
+                    // ========== STATS ==========
                     statsAsync.when(
                       data: (stats) => ProgressChart(
                         totalBooks: stats['total_books'] ?? 0,
@@ -87,13 +102,15 @@ class DashboardScreen extends ConsumerWidget {
                       loading: () => const Center(child: CircularProgressIndicator()),
                       error: (_, __) => const SizedBox(),
                     ),
-                    const SizedBox(height: AppSizes.paddingLarge),
-                    // Currently Reading Section
+
+                    const SizedBox(height: 20),
+
+                    // ========== CURRENTLY READING ==========
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
-                          'Currently Reading',
+                          "Currently Reading",
                           style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.bold,
@@ -102,69 +119,67 @@ class DashboardScreen extends ConsumerWidget {
                         ),
                         TextButton(
                           onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (context) => const ReadingTrackerScreen(),
-                              ),
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const ReadingTrackerScreen()),
                             );
                           },
-                          child: const Text('See All'),
+                          child: const Text("See All"),
                         ),
                       ],
                     ),
-                    const SizedBox(height: AppSizes.paddingSmall),
+
                     readingBooksAsync.when(
                       data: (books) {
                         if (books.isEmpty) {
                           return Container(
-                            padding: const EdgeInsets.all(AppSizes.paddingLarge),
+                            padding: const EdgeInsets.all(20),
                             decoration: BoxDecoration(
                               color: Colors.white,
-                              borderRadius: BorderRadius.circular(AppSizes.borderRadius),
+                              borderRadius: BorderRadius.circular(12),
                             ),
                             child: Column(
                               children: [
                                 Icon(
                                   Icons.menu_book_outlined,
-                                  size: 64,
-                                  color: AppColors.textSecondary.withValues(alpha: 0.1),
+                                  size: 60,
+                                  color: AppColors.textSecondary.withValues(alpha: 0.4),
                                 ),
-                                const SizedBox(height: AppSizes.paddingMedium),
+                                const SizedBox(height: 10),
                                 const Text(
-                                  'No books in progress',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    color: AppColors.textSecondary,
-                                  ),
+                                  "No books in progress",
+                                  style: TextStyle(color: AppColors.textSecondary),
                                 ),
-                                const SizedBox(height: AppSizes.paddingSmall),
+                                const SizedBox(height: 10),
                                 TextButton.icon(
                                   onPressed: () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (context) => const AddBookScreen(),
-                                      ),
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(builder: (_) => const AddBookScreen()),
                                     );
                                   },
                                   icon: const Icon(Icons.add),
-                                  label: const Text('Add Your First Book'),
+                                  label: const Text("Add Your First Book"),
                                 ),
                               ],
                             ),
                           );
                         }
+
                         return SizedBox(
-                          height: 280,
-                          child: ListView.builder(
+                          height: 260,
+                          child: ListView.separated(
                             scrollDirection: Axis.horizontal,
                             itemCount: books.length,
+                            separatorBuilder: (_, __) => const SizedBox(width: 12),
                             itemBuilder: (context, index) {
                               return BookCard(
                                 book: books[index],
                                 onTap: () {
-                                  Navigator.of(context).push(
+                                  Navigator.push(
+                                    context,
                                     MaterialPageRoute(
-                                      builder: (context) => const ReadingTrackerScreen(),
+                                      builder: (_) => const ReadingTrackerScreen(),
                                     ),
                                   );
                                 },
@@ -173,54 +188,164 @@ class DashboardScreen extends ConsumerWidget {
                           ),
                         );
                       },
-                      loading: () => const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(AppSizes.paddingLarge),
-                          child: CircularProgressIndicator(),
-                        ),
-                      ),
-                      error: (error, _) => Center(
-                        child: Text('Error: $error'),
+                      loading: () => const Center(child: CircularProgressIndicator()),
+                      error: (e, _) => Text("Error: $e"),
+                    ),
+
+                    const SizedBox(height: 30),
+
+                // ========== RECOMMENDATIONS ==========
+// ========== RECOMMENDATIONS ==========
+const Text(
+  "Recommended for You",
+  style: TextStyle(
+    fontSize: 20,
+    fontWeight: FontWeight.bold,
+    color: AppColors.textPrimary,
+  ),
+),
+const SizedBox(height: 10),
+
+recoAsync.when(
+  data: (reco) {
+    if (reco.isEmpty) {
+      return const Text(
+        "No recommendations available.",
+        style: TextStyle(color: AppColors.textSecondary),
+      );
+    }
+
+    return SizedBox(
+      height: 250,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        itemCount: reco.length,
+        itemBuilder: (context, index) {
+          final r = reco[index];
+
+          return InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => BookPreviewScreen(book: r),
+                ),
+              );
+            },
+            child: Container(
+              width: 160,
+              margin: const EdgeInsets.only(right: 16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Colors.black12,
+                    blurRadius: 6,
+                    offset: Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(12),
+                    ),
+                    child: (r.thumbnail != null && r.thumbnail!.isNotEmpty)
+                        ? Image.network(
+                            r.thumbnail!,
+                            height: 130,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                          )
+                        : Container(
+                            height: 130,
+                            width: double.infinity,
+                            color: Colors.grey.shade300,
+                            child: const Icon(
+                              Icons.book,
+                              size: 40,
+                              color: Colors.white,
+                            ),
+                          ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(
+                      r.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
                       ),
                     ),
-                    const SizedBox(height: AppSizes.paddingLarge),
-                    // Quick Actions
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(
+                      r.reason ?? "",
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  },
+  loading: () => const Center(child: CircularProgressIndicator()),
+  error: (e, _) => Text("Error: $e"),
+),
+
+
+
+                    // ========== QUICK ACTIONS ==========
                     const Text(
-                      'Quick Actions',
+                      "Quick Actions",
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
                         color: AppColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: AppSizes.paddingMedium),
+                    const SizedBox(height: 10),
+
                     Row(
                       children: [
                         Expanded(
                           child: _QuickActionCard(
                             icon: Icons.book_outlined,
-                            title: 'Add Book',
                             color: AppColors.primary,
+                            title: "Add Book",
                             onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (context) => const AddBookScreen(),
-                                ),
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const AddBookScreen()),
                               );
                             },
                           ),
                         ),
-                        const SizedBox(width: AppSizes.paddingMedium),
+                        const SizedBox(width: 16),
                         Expanded(
                           child: _QuickActionCard(
                             icon: Icons.track_changes,
-                            title: 'Track Progress',
                             color: AppColors.success,
+                            title: "Track Progress",
                             onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (context) => const ReadingTrackerScreen(),
-                                ),
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const ReadingTrackerScreen()),
                               );
                             },
                           ),
@@ -253,20 +378,18 @@ class _QuickActionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(AppSizes.paddingLarge),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(AppSizes.borderRadius),
-          border: Border.all(color: color.withValues(alpha: 0.2)),
-        ),
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: InkWell(
+        onTap: onTap,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 36, color: color),
-            const SizedBox(height: AppSizes.paddingSmall),
+            Icon(icon, size: 38, color: color),
+            const SizedBox(height: 8),
             Text(
               title,
               style: TextStyle(

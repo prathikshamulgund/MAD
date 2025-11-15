@@ -11,18 +11,21 @@ final authStateProvider = StreamProvider<AuthState>((ref) {
   return Supabase.instance.client.auth.onAuthStateChange;
 });
 
-/// Tracks the currently signed-in user (from Supabase)
-final currentUserProvider = Provider<User?>((ref) {
-  return Supabase.instance.client.auth.currentUser;
+/// CORRECT — listens to auth session changes
+final currentUserProvider = StreamProvider<User?>((ref) {
+  return Supabase.instance.client.auth.onAuthStateChange.map(
+    (event) => event.session?.user,
+  );
 });
 
-/// Fetches user profile data from your database using AuthService
-final userProfileProvider = FutureProvider.family<UserProfile?, String>((ref, userId) async {
+/// Fetch user profile
+final userProfileProvider =
+    FutureProvider.family<UserProfile?, String>((ref, userId) async {
   if (userId.isEmpty) return null;
   return await ref.watch(authServiceProvider).getUserProfile(userId);
 });
 
-/// AuthNotifier handles login, signup, and logout logic
+/// Handles signup/login/logout
 class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
   final AuthService _authService;
 
@@ -58,7 +61,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
     }
   }
 
-  /// Login user
+  /// Sign in user
   Future<String?> signIn({
     required String email,
     required String password,
@@ -77,14 +80,16 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
     }
   }
 
-  /// Logout user
+  /// CORRECT LOGOUT FIX
   Future<void> signOut() async {
     await _authService.signOut();
+
+    // Clear state so UI updates
     state = const AsyncValue.data(null);
   }
 }
 
-/// Global provider for AuthNotifier (used for sign-in/out/signup actions)
-final authNotifierProvider = StateNotifierProvider<AuthNotifier, AsyncValue<User?>>((ref) {
+final authNotifierProvider =
+    StateNotifierProvider<AuthNotifier, AsyncValue<User?>>((ref) {
   return AuthNotifier(ref.watch(authServiceProvider));
 });

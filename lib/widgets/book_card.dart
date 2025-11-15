@@ -3,6 +3,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:book_club_app/models/book.dart';
 import 'package:book_club_app/utils/constants.dart';
 import 'package:book_club_app/utils/helpers.dart';
+import 'package:book_club_app/models/book_status.dart';
+
 
 class BookCard extends StatelessWidget {
   final Book book;
